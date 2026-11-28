@@ -1,0 +1,487 @@
+{
+ "name": "TAC | Mensajes entrantes Meta WhatsApp v2",
+ "active": false,
+ "settings": {
+  "executionOrder": "v1",
+  "binaryMode": "separate"
+ },
+ "pinData": {},
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "tac-meta-verificacion",
+    "responseMode": "responseNode",
+    "options": {
+     "rawBody": true
+    }
+   },
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.2,
+   "position": [
+    0,
+    -128
+   ],
+   "id": "ea904805-a0b7-42aa-9b2e-69d50c51d1d5",
+   "name": "Webhook",
+   "webhookId": "1e361bce-2f0a-4c3f-9080-34066ee702cd"
+  },
+  {
+   "parameters": {
+    "jsCode": "\nconst crypto = require('crypto');\n\nconst item = $input.first();\nconst headers = item.json.headers || {};\n\nconst firmaRecibida = headers['x-hub-signature-256'];\nconst appSecret = $env.TAC_META_APP_SECRET;\n\n// Rechazar solicitudes sin firma o sin configuración.\nif (\n  !appSecret ||\n  typeof firmaRecibida !== 'string' ||\n  !/^sha256=[a-f0-9]{64}$/i.test(firmaRecibida)\n) {\n  return [{\n    json: {\n      autorizado: false,\n      procesar: false,\n      motivo: 'Firma ausente o invalida'\n    }\n  }];\n}\n\n// Leer los bytes originales de la solicitud.\nconst cuerpoOriginal =\n  await this.helpers.getBinaryDataBuffer(0, 'data');\n\n// Calcular la firma esperada.\nconst firmaEsperada = crypto\n  .createHmac('sha256', appSecret)\n  .update(cuerpoOriginal)\n  .digest();\n\nconst firmaEnviada = Buffer.from(\n  firmaRecibida.slice(7),\n  'hex'\n);\n\n// Comparación segura.\nconst autorizado = crypto.timingSafeEqual(\n  firmaEsperada,\n  firmaEnviada\n);\n\nif (!autorizado) {\n  return [{\n    json: {\n      autorizado: false,\n      procesar: false,\n      motivo: 'Firma incorrecta'\n    }\n  }];\n}\n\n// Solo procesar mensajes autenticados.\nconst cuerpo = JSON.parse(cuerpoOriginal.toString('utf8'));\nconst cambio = cuerpo.entry?.[0]?.changes?.[0];\nconst mensaje = cambio?.value?.messages?.[0];\n\nreturn [{\n  json: {\n    autorizado: true,\n    procesar: Boolean(mensaje),\n    tipoEvento: mensaje ? 'mensaje_entrante' : 'sin_mensaje',\n    telefono: mensaje?.from || '',\n    tipoMensaje: mensaje?.type || '',\n    texto: mensaje?.text?.body || '',\n    idMensaje: mensaje?.id || ''\n  }\n}];\n"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    224,
+    -128
+   ],
+   "id": "10cbf6e4-898e-4fca-b401-62b0f83f7fa9",
+   "name": "Code in JavaScript"
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ $json.autorizado ? 'EVENT_RECEIVED' : 'Firma no autorizada' }}",
+    "options": {
+     "responseCode": "={{ Number($json.autorizado ? 200 : 403) }}"
+    }
+   },
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    448,
+    -128
+   ],
+   "id": "18eae62f-5ae3-455d-9a93-18be7c29531d",
+   "name": "Respond to Webhook"
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 4
+     },
+     "conditions": [
+      {
+       "id": "c2fd78e2-e58c-4344-8356-477079926add",
+       "leftValue": "={{ $json.autorizado && $json.procesar }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.4,
+   "position": [
+    672,
+    -128
+   ],
+   "id": "3257cb70-f5cd-4601-a1ec-526795ae146f",
+   "name": "If"
+  },
+  {
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "a0887d04-f530-4a40-bdff-53c56082388e",
+       "name": "telefono",
+       "value": "={{ $json.telefono }}",
+       "type": "string"
+      },
+      {
+       "id": "88cfbacc-c77b-4ef6-acef-46893f3822d3",
+       "name": "mensaje",
+       "value": "={{ $json.texto }}",
+       "type": "string"
+      },
+      {
+       "id": "42bca37e-e0bb-49e2-8052-76bca87cb48e",
+       "name": "=idMensaje",
+       "value": "={{ String($json.idMensaje ?? '').trim() }}",
+       "type": "string"
+      },
+      {
+       "id": "b25ce88a-bd22-4809-9d74-0d3b40e54a1a",
+       "name": "=tipoMensaje",
+       "value": "={{ $json.tipoMensaje }}",
+       "type": "string"
+      }
+     ]
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.5,
+   "position": [
+    896,
+    -128
+   ],
+   "id": "b732ed54-4d11-4079-95b5-79b3161f6206",
+   "name": "TAC | Preparar mensaje"
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 4
+     },
+     "conditions": [
+      {
+       "id": "3dbb2652-a6a8-4c23-a56a-8097dc17a012",
+       "leftValue": "={{ $json.tipoMensaje }}",
+       "rightValue": "text",
+       "operator": {
+        "type": "string",
+        "operation": "equals",
+        "name": "filter.operator.equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.4,
+   "position": [
+    1120,
+    -128
+   ],
+   "id": "1766c513-9cca-428e-94d4-6086da49af2d",
+   "name": "TAC | Es mensaje de texto"
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 4
+     },
+     "conditions": [
+      {
+       "id": "30de3d3a-e4cf-4c15-bec0-1c1066d56b7f",
+       "leftValue": "={{ $json.idMensaje }}",
+       "rightValue": "",
+       "operator": {
+        "type": "string",
+        "operation": "notEmpty",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.4,
+   "position": [
+    2320,
+    -208
+   ],
+   "id": "a7aca69a-d880-41fb-a239-bf726ba8d8b7",
+   "name": "TAC | Es mensaje nuevo"
+  },
+  {
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "\nINSERT INTO mensajes_whatsapp (id_mensaje, telefono)\nVALUES (TRIM($1::text), $2)\nON CONFLICT (id_mensaje) DO NOTHING\nRETURNING\n  id_mensaje AS \"idMensaje\",\n  telefono,\n  $3::text AS mensaje,\n  $4::text AS \"tipoMensaje\";\n",
+    "options": {
+     "queryReplacement": "={{ [$json.idMensaje, $json.telefono, $json.mensaje, $json.tipoMensaje] }}"
+    }
+   },
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.8,
+   "position": [
+    2128,
+    -208
+   ],
+   "id": "91388b9e-d37d-49b9-9f8b-5d7e6216c2dc",
+   "name": "TAC | Registrar mensaje en PostgreSQL",
+   "credentials": {
+    "postgres": {
+     "id": "77Z4fWt13b5vvsfN",
+     "name": "Postgres account"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT\n  $1::text AS telefono,\n  COALESCE(\n    (\n      SELECT modo_atencion\n      FROM conversaciones_whatsapp\n      WHERE telefono = $1::text\n    ),\n    'robot'\n  ) AS \"modoAtencion\",\n  $2::text AS mensaje,\n  $3::text AS \"idMensaje\",\n  $4::text AS \"tipoMensaje\";\n",
+    "options": {
+     "queryReplacement": "= {{ [$json.telefono, $json.mensaje, $json.idMensaje, $json.tipoMensaje] }}"
+    }
+   },
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.8,
+   "position": [
+    1776,
+    -192
+   ],
+   "id": "b1427e9f-4631-4b8b-968b-824b264fd823",
+   "name": "TAC | Consultar modo de atención",
+   "credentials": {
+    "postgres": {
+     "id": "77Z4fWt13b5vvsfN",
+     "name": "Postgres account"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 4
+     },
+     "conditions": [
+      {
+       "id": "99f987f7-734d-40d5-b16b-fb6ae6bec4fc",
+       "leftValue": "={{ $json.modoAtencion }}",
+       "rightValue": "robot",
+       "operator": {
+        "type": "string",
+        "operation": "equals",
+        "name": "filter.operator.equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.4,
+   "position": [
+    1952,
+    -192
+   ],
+   "id": "11dbfd6c-d57f-4bb3-ab60-4191d46b0e97",
+   "name": "TAC | Atiende robot"
+  },
+  {
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "\nSELECT\n  $1::text AS telefono,\n  $2::text AS mensaje,\n  $3::text AS \"idMensaje\",\n  $4::text AS \"tipoMensaje\",\n  COALESCE(\n    (\n      SELECT valor\n      FROM configuracion_robot\n      WHERE clave = 'modo_general'\n    ),\n    'pausado'\n  ) AS \"estadoGeneral\";\n",
+    "options": {
+     "queryReplacement": "= {{ [$json.telefono, $json.mensaje, $json.idMensaje, $json.tipoMensaje] }}"
+    }
+   },
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.8,
+   "position": [
+    1344,
+    -192
+   ],
+   "id": "06657233-3579-48c2-990f-da437f0a12d9",
+   "name": "TAC | Consultar estado general",
+   "credentials": {
+    "postgres": {
+     "id": "77Z4fWt13b5vvsfN",
+     "name": "Postgres account"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 4
+     },
+     "conditions": [
+      {
+       "id": "898722e4-2579-4749-b454-68efa7d2c867",
+       "leftValue": "={{ $json.estadoGeneral }}",
+       "rightValue": "activo",
+       "operator": {
+        "type": "string",
+        "operation": "equals",
+        "name": "filter.operator.equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.4,
+   "position": [
+    1568,
+    -192
+   ],
+   "id": "37481883-0ecb-4d90-a5bb-c33bb5302387",
+   "name": "TAC | Robot general activo"
+  },
+  {
+   "parameters": {
+    "workflowId": "b5f9303e-d591-4b36-894a-37b9a2490938"
+   },
+   "id": "f38e0f53-75ce-448a-8851-71069f9576cc",
+   "name": "TAC | Llamar al menú",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1,
+   "position": [
+    2672,
+    -208
+   ]
+  }
+ ],
+ "connections": {
+  "Webhook": {
+   "main": [
+    [
+     {
+      "node": "Code in JavaScript",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Code in JavaScript": {
+   "main": [
+    [
+     {
+      "node": "Respond to Webhook",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Respond to Webhook": {
+   "main": [
+    [
+     {
+      "node": "If",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "If": {
+   "main": [
+    [
+     {
+      "node": "TAC | Preparar mensaje",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "TAC | Preparar mensaje": {
+   "main": [
+    [
+     {
+      "node": "TAC | Es mensaje de texto",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "TAC | Es mensaje de texto": {
+   "main": [
+    [
+     {
+      "node": "TAC | Consultar estado general",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "TAC | Es mensaje nuevo": {
+   "main": [
+    [
+     {
+      "node": "TAC | Llamar al menú",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "TAC | Registrar mensaje en PostgreSQL": {
+   "main": [
+    [
+     {
+      "node": "TAC | Es mensaje nuevo",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "TAC | Consultar modo de atención": {
+   "main": [
+    [
+     {
+      "node": "TAC | Atiende robot",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "TAC | Atiende robot": {
+   "main": [
+    [
+     {
+      "node": "TAC | Registrar mensaje en PostgreSQL",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "TAC | Consultar estado general": {
+   "main": [
+    [
+     {
+      "node": "TAC | Robot general activo",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "TAC | Robot general activo": {
+   "main": [
+    [
+     {
+      "node": "TAC | Consultar modo de atención",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ }
+}
