@@ -43,10 +43,13 @@ el mismo diseño; tazas prediseñadas $38. Anticipo siempre 60%.
 
 En tu máquina, desde la carpeta donde guardaste estos archivos:
 
-    docker exec -i postgres-tac psql -U postgres -d tac_cotizador < n8n/sql/001_estado_menu_whatsapp.sql
+    docker exec -i postgres-tac psql -U tac_robot -d tac_cotizador < n8n/sql/001_estado_menu_whatsapp.sql
 
-Esto crea la tabla `estado_menu_whatsapp`. Si algo falla con los permisos
-(GRANT), cambia `panel_tac` por el usuario que usa n8n (mira el paso 3).
+Esto crea la tabla `estado_menu_whatsapp`. El usuario es `tac_robot`, el
+dueño de la base: el rol `postgres` no existe en este contenedor y
+`panel_tac` no tiene permiso para crear tablas. Si algo falla con los
+permisos (GRANT), cambia `panel_tac` por el usuario que usa n8n (mira el
+paso 3).
 
 ## Paso 2 — Agrega dos variables al n8n
 
